@@ -6,6 +6,7 @@ from users.models import UserProfile
 from activities.models import Activity
 from teams.models import Team, TeamMembership
 from workouts.models import WorkoutSuggestion
+from leaderboard.models import LeaderboardEntry
 
 class Command(BaseCommand):
     help = 'Populate the OctoFit database with initial data'
@@ -15,6 +16,7 @@ class Command(BaseCommand):
 
         # Clear existing data
         self.stdout.write('Clearing existing data...')
+        LeaderboardEntry.objects.all().delete()
         Activity.objects.all().delete()
         TeamMembership.objects.all().delete()
         Team.objects.all().delete()
@@ -166,10 +168,28 @@ class Command(BaseCommand):
         
         self.stdout.write(self.style.SUCCESS(f'  Created {len(workouts_data)} workout suggestions'))
 
+        # Create leaderboard entries
+        self.stdout.write('Creating leaderboard entries...')
+        for username, user in users.items():
+            user_activities = Activity.objects.filter(user=user)
+            total_activities = user_activities.count()
+            total_points = sum(activity.calories_burned or 0 for activity in user_activities)
+            last_activity = user_activities.first()
+            
+            LeaderboardEntry.objects.create(
+                user=user,
+                total_points=total_points,
+                total_activities=total_activities,
+                last_activity_date=last_activity.activity_date if last_activity else None
+            )
+        
+        self.stdout.write(self.style.SUCCESS(f'  Created {LeaderboardEntry.objects.count()} leaderboard entries'))
+
         # Summary
         self.stdout.write(self.style.SUCCESS('\n=== Database Population Complete ==='))
         self.stdout.write(self.style.SUCCESS(f'Users created: {User.objects.count()}'))
         self.stdout.write(self.style.SUCCESS(f'Teams created: {Team.objects.count()}'))
         self.stdout.write(self.style.SUCCESS(f'Activities created: {Activity.objects.count()}'))
         self.stdout.write(self.style.SUCCESS(f'Workout suggestions created: {WorkoutSuggestion.objects.count()}'))
+        self.stdout.write(self.style.SUCCESS(f'Leaderboard entries created: {LeaderboardEntry.objects.count()}'))
         self.stdout.write(self.style.SUCCESS('\nAll users have password: password123'))
